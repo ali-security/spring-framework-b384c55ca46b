@@ -404,6 +404,16 @@ public class ResourceHttpRequestHandlerTests {
 		assertTrue(this.handler.isInvalidPath("MeTa-InF/MANIFEST.MF"));
 	}
 
+	@Test
+	public void invalidPathWithUrlPrefixWithoutSlash() throws Exception {
+		assertTrue(this.handler.isInvalidPath("file:secret.txt"));
+		assertTrue(this.handler.isInvalidPath("/file:secret.txt"));
+		assertTrue(this.handler.isInvalidPath("classpath:secret.txt"));
+		assertTrue(this.handler.isInvalidPath("/classpath:secret.txt"));
+		assertTrue(this.handler.isInvalidPath("url:secret.txt"));
+		assertFalse(this.handler.isInvalidPath("foo:bar.css"));
+	}
+
 	private void testInvalidPath(Resource location, String requestPath) throws Exception {
 		this.request.setAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE, requestPath);
 		this.response = new MockHttpServletResponse();
