@@ -157,6 +157,51 @@ public class ResourceHttpRequestHandlerTests {
 	}
 
 	@Test
+	public void getVersionedResourceWithProtectedPathAfterVersionRemoved() throws Exception {
+		VersionResourceResolver versionResolver = new VersionResourceResolver().addContentVersionStrategy("/**");
+		this.handler.setResourceResolvers(Arrays.<ResourceResolver>asList(versionResolver, new PathResourceResolver()));
+		this.handler.setLocations(Collections.<Resource>singletonList(new ClassPathResource("test/", getClass())));
+		this.handler.afterPropertiesSet();
+
+		String hash = new ContentVersionStrategy().getResourceVersion(
+				new ClassPathResource("test/web-inf/secret.txt", getClass()));
+
+		// removing every occurrence of the version would yield "web-inf/secret.txt"
+		this.request.setAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE,
+				"web-" + hash + "-inf/secret-" + hash + ".txt");
+		this.handler.handleRequest(this.request, this.response);
+
+		assertEquals(HttpStatus.NOT_FOUND.value(), this.response.getStatus());
+		assertEquals("", this.response.getContentAsString());
+	}
+
+	@Test
+	public void getVersionedResourceWithUrlPathAfterVersionRemoved() throws Exception {
+		final List<String> resolvedPaths = new ArrayList<>();
+		PathResourceResolver pathResolver = new PathResourceResolver() {
+			@Override
+			protected Resource getResource(String resourcePath, Resource location) throws IOException {
+				resolvedPaths.add(resourcePath);
+				return super.getResource(resourcePath, location);
+			}
+		};
+		VersionResourceResolver versionResolver = new VersionResourceResolver()
+				.addFixedVersionStrategy("versionString", "/**");
+		this.handler.setResourceResolvers(Arrays.<ResourceResolver>asList(versionResolver, pathResolver));
+		this.handler.afterPropertiesSet();
+
+		// the request path passes validation, but removing the version yields a URL
+		String requestPath = "versionString/http://example.org/foo.css";
+		assertFalse(this.handler.isInvalidPath(requestPath));
+		this.request.setAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE, requestPath);
+		this.handler.handleRequest(this.request, this.response);
+
+		assertEquals(HttpStatus.NOT_FOUND.value(), this.response.getStatus());
+		assertTrue(resolvedPaths.contains(requestPath));
+		assertFalse(resolvedPaths.contains("/http://example.org/foo.css"));
+	}
+
+	@Test
 	@SuppressWarnings("deprecation")
 	public void getResourceHttp10BehaviorCache() throws Exception {
 		this.request.setAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE, "foo.css");
@@ -343,6 +388,20 @@ public class ResourceHttpRequestHandlerTests {
 		testInvalidPath(location, "/%2E%2E/testsecret/secret.txt");
 		testInvalidPath(location, "/  " + secretPath);
 		testInvalidPath(location, "url:" + secretPath);
+	}
+
+	@Test
+	public void invalidPathWithProtectedDirectoryInDifferentCase() throws Exception {
+
+		Resource location = new ClassPathResource("test/", getClass());
+		this.handler.setLocations(Arrays.asList(location));
+
+		testInvalidPath(location, "web-inf/secret.txt");
+
+		assertTrue(this.handler.isInvalidPath("web-inf/web.xml"));
+		assertTrue(this.handler.isInvalidPath("WeB-InF/web.xml"));
+		assertTrue(this.handler.isInvalidPath("meta-inf/MANIFEST.MF"));
+		assertTrue(this.handler.isInvalidPath("MeTa-InF/MANIFEST.MF"));
 	}
 
 	private void testInvalidPath(Resource location, String requestPath) throws Exception {
